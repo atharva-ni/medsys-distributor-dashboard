@@ -1,0 +1,4289 @@
+{
+  "name": "Medicine Distributor - WhatsApp Button/List Ordering Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "path": "wa-webhook",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "9162ee96-811f-449c-9b3e-41beafb5b9a7",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -14368,
+        10944
+      ],
+      "webhookId": "30150ceb-2aa6-478b-91f1-5ef0c6e36f84",
+      "notes": "Raw Meta webhook (not the WhatsApp Trigger node). 'Allow Multiple HTTP Methods' is ON with GET+POST: GET is Meta's one-time verification handshake (output 0), POST is every real message/status callback (output 1). These are two separate outputs on this node now."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{$json.query && $json.query['hub.mode']}}",
+              "rightValue": "subscribe",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "7807c26d-e4a1-4d47-8598-0120b9723afd"
+            },
+            {
+              "id": "63f96cf2-dcd5-4782-983b-07e8787b9ea0",
+              "leftValue": "={{$json.query && $json.query['hub.verify_token']}}",
+              "rightValue": "YOUR_VERIFY_TOKEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "99c01570-1020-4b67-9218-6ed64f7b90a2",
+      "name": "Is Verification Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -14144,
+        10848
+      ],
+      "notes": "Meta calls this once with GET ?hub.mode=subscribe&hub.verify_token=...&hub.challenge=... when you register the webhook URL. Both the mode AND the verify_token (must match WHATSAPP_WEBHOOK_VERIFY_TOKEN) are required to pass."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{$json.query['hub.challenge']}}",
+        "options": {}
+      },
+      "id": "d6bef745-bd19-40b3-b40f-8b6dc8590fd7",
+      "name": "Respond Verification Challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -13920,
+        10752
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flatten Meta's webhook payload into the fields the rest of the flow needs\nconst value = $json.body.entry[0].changes[0].value;\nconst msg = value.messages?.[0];\nif (!msg) return []; // status callbacks (delivered/read) have no 'messages' array — ignore them\nconst phone = msg.from;\nconst text = (msg.text?.body || '').trim();\nconst buttonId = msg.interactive?.button_reply?.id || null;\nconst listId = msg.interactive?.list_reply?.id || null;\nconst listTitle = msg.interactive?.list_reply?.title || null;\nreturn [{ json: { phone, body: text, text, textLower: text.toLowerCase(), buttonId, listId, listTitle } }];\n"
+      },
+      "id": "17bd9446-dd98-438d-a82d-c36454d67b3b",
+      "name": "Parse Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -14144,
+        11136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "distributors",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "whatsapp_number",
+              "condition": "eq",
+              "keyValue": "={{$json.phone}}"
+            }
+          ]
+        }
+      },
+      "id": "db0d944a-9f95-4142-b55a-d3a6f09c9404",
+      "name": "Get Distributor",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -13920,
+        11136
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{$json.is_active === true}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              },
+              "id": "fb3d9fbe-1b1c-4b8c-a790-575eda4d99ff"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "adb38b52-b9a1-418e-be8a-af6307065eb2",
+      "name": "Distributor Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -13696,
+        11136
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'text', text: { body: \"This number isn't registered as a distributor. Please contact our office to get set up.\" } } }}",
+        "options": {}
+      },
+      "id": "7b7ca670-757d-41cb-a20c-c7bce78beb11",
+      "name": "Send Not Registered",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -13472,
+        11232
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "342603d0-9c46-46b0-8188-62a0ab06d36a",
+      "name": "Respond OK - Unregistered",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -13248,
+        11232
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "inbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ $('Parse Message').first().json.body }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $('WhatsApp Webhook').first().json.entry[0].changes[0].value.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            },
+            {
+              "fieldId": "button_id",
+              "fieldValue": "={{ $('Parse Message').first().json.buttonId }}"
+            },
+            {
+              "fieldId": "list_id",
+              "fieldValue": "={{ $('Parse Message').first().json.listId }}"
+            },
+            {
+              "fieldId": "list_title",
+              "fieldValue": "={{ $('Parse Message').first().json.listTitle }}"
+            }
+          ]
+        }
+      },
+      "id": "9268a47e-9cdf-47a4-901b-93768157bf4c",
+      "name": "Log Incoming Message",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -12352,
+        11040
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Always logged, even while a human has taken over — matches PRD FR-24."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{$('Get Or Create Conversation').first().json.status}}",
+              "rightValue": "human_active",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "b1ba211e-5b69-4914-b45b-a97deef4d97d"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ca4998b4-8b75-4405-a587-4faa8a49d64f",
+      "name": "Is Human Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -12128,
+        11040
+      ],
+      "notes": "While the accountant/executive owns the chat, the bot stays completely silent — it only logs."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "8555d788-c4b7-4f71-a474-648f7569535f",
+      "name": "Respond OK - Human Active",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -11904,
+        11136
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Single decision point: combines what the distributor just sent with where they are in the flow (bot_step).\nconst p = $('Parse Message').first().json;\nconst convo = $('Get Or Create Conversation').first().json;\nconst step = convo.bot_step || 'menu';\nlet action;\nlet quantity = null;\n\nconst qtyFromList = (p.listId && p.listId.startsWith('qty_')) ? p.listId.replace('qty_', '') : null;\nconst qtyFromText = /^\\d+$/.test(p.text) ? p.text : null;\n\nif (p.buttonId === 'main_menu' || ['hi','hello','hey','menu','start'].includes(p.textLower)) {\n  action = 'show_menu';\n} else if (p.buttonId === 'place_order' || p.buttonId === 'add_another') {\n  action = 'show_catalog';\n} else if (p.buttonId === 'reorder_last') {\n  action = 'reorder_last';\n} else if (step === 'awaiting_medicine' && p.listId && p.listId !== 'main_menu') {\n  action = 'ask_quantity';\n} else if (step === 'awaiting_quantity' && qtyFromList && parseInt(qtyFromList, 10) > 0) {\n  action = 'save_item';\n  quantity = parseInt(qtyFromList, 10);\n} else if (step === 'awaiting_quantity' && qtyFromText && parseInt(qtyFromText, 10) > 0) {\n  action = 'save_item';\n  quantity = parseInt(qtyFromText, 10);\n} else if (step === 'awaiting_quantity') {\n  // was: silently fell through to show_menu, dumping the distributor out of the flow.\n  // Now we re-prompt in place instead of resetting them.\n  action = 'invalid_quantity';\n} else if (p.buttonId === 'confirm_order') {\n  action = 'confirm_order';\n} else if (p.buttonId === 'talk_executive') {\n  action = 'talk_executive';\n} else if (step === 'awaiting_billing') {\n  action = 'billing_wait_notice';\n} else {\n  action = 'show_menu'; // simple, safe fallback — never leave the distributor stuck\n}\n\nreturn [{ json: { ...p, conversationId: convo.id, step, context: convo.context || {}, action, quantity } }];\n"
+      },
+      "id": "c8a4facc-092b-4583-9582-afb33929e0ca",
+      "name": "Determine Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11904,
+        10848
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "show_menu",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d362c04d-f90d-4a2d-83c5-194073dd06a0"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "show_menu"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "show_catalog",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "75603281-8f19-4fe5-be17-19d7f8a096e4"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "show_catalog"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "ask_quantity",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "fb783137-66d4-4348-a060-94acddf1eb2e"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ask_quantity"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "save_item",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "952d5bae-0112-4fb7-a0cb-543bc5c4a34f"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "save_item"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "confirm_order",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c423c44d-f756-4704-b761-2cb807a1a13e"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "confirm_order"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "talk_executive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c2b4ea6e-c533-45a6-b94c-4b7475db6cee"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "talk_executive"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "billing_wait_notice",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "7dfb644b-3cb3-4cfb-8f1f-9953771ec20a"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "billing_wait_notice"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "reorder_last",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a4dc9a5e-5f23-4831-a1bc-b622463aca9e"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reorder_last"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action}}",
+                    "rightValue": "invalid_quantity",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1888769c-625d-48f4-acff-64372f63c2fc"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalid_quantity"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4113a8a3-199f-47ef-91e9-df2338686df3",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -11680,
+        10768
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "menu"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ {} }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "38a25bb2-c64b-4b25-9be9-f1c7628dd739",
+      "name": "Update Step - Menu",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        10080
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "c73f152c-0c4e-4488-a79e-33544c2bdd17",
+      "name": "Send Welcome Buttons",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11232,
+        10080
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "FR-14 entry point. Reply-button messages are capped at 3 buttons by WhatsApp — we use 2 here."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "42551230-0e91-4e86-a0ea-692f24afe7f3",
+      "name": "Respond OK - Menu",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -11008,
+        10080
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medicines",
+        "limit": 9,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "is_active",
+              "condition": "eq",
+              "keyValue": true
+            }
+          ]
+        }
+      },
+      "id": "b369f500-66b5-4800-89a4-6a2439d6adcf",
+      "name": "Get Medicines",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10560,
+        10368
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "WhatsApp list messages allow max 10 rows per section — capped at 9 here to leave room for the Main Menu row (FR-4 catalog, kept fixed/simple per this request rather than free-text fuzzy matching)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// alwaysOutputData on Get Medicines can return one empty placeholder item when the catalog has zero active medicines — filter it out.\nconst meds = $input.all().map(i => i.json).filter(m => m.id);\nconst overridesByMed = {};\n$('Get Distributor Pricing List').all().forEach(i => {\n  if (i.json && i.json.medicine_id) overridesByMed[i.json.medicine_id] = i.json.price;\n});\nconst rows = meds.map(m => {\n  const price = overridesByMed[m.id] != null ? overridesByMed[m.id] : m.base_price; // FR-9/FR-10: show what they'll actually pay, not the catalog base price\n  const rx = m.requires_prescription ? ' · Rx required' : '';\n  return { id: 'med_' + m.id, title: m.name.substring(0,24), description: (m.unit || '') + ' — ₹' + price + rx };\n});\nrows.push({ id: 'main_menu', title: '🏠 Main Menu', description: 'Return to main menu' });\nconst body = {\n  messaging_product: 'whatsapp',\n  to: $('Parse Message').first().json.phone,\n  type: 'interactive',\n  interactive: {\n    type: 'list',\n    header: { type: 'text', text: 'Medicine Catalog' },\n    body: { text: 'Select a medicine to add to your order:' },\n    footer: { text: 'Prices shown are your negotiated rates' },\n    action: { button: 'View Medicines', sections: [{ title: 'Available Medicines', rows }] }\n  }\n};\nreturn [{ json: { body } }];\n"
+      },
+      "id": "3711b3a3-657c-47c7-9ee1-f4b421a5e988",
+      "name": "Build Catalog List Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10336,
+        10368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "awaiting_medicine"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ {} }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "567659b7-3b67-4931-be22-c5c995596138",
+      "name": "Update Step - Awaiting Medicine",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10112,
+        10368
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Build Catalog List Body').first().json.body }}",
+        "options": {}
+      },
+      "id": "b359175d-4d77-4464-8993-df660a31649e",
+      "name": "Send Catalog List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9888,
+        10368
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "47f5d338-c2f4-4bfe-89aa-3f9a22cd2976",
+      "name": "Respond OK - Catalog",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -9664,
+        10368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "medicines",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$json.listId.replace('med_','')}}"
+            }
+          ]
+        }
+      },
+      "id": "3004e366-8495-45d8-9471-ab7ed61117bc",
+      "name": "Get Selected Medicine",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        10656
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "FR-9/FR-10 groundwork: base_price captured now, distributor-specific override resolved at save_item."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "awaiting_quantity"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ Object.assign({}, $('Determine Action').first().json.context, { medicine_id: $json.id, medicine_name: $json.name, base_price: $json.base_price }) }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "53177400-29f9-4585-b082-731a8441e75f",
+      "name": "Update Context - Selected Medicine",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11232,
+        10656
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "a42970d0-84b4-4770-bb56-40148d1d2ecc",
+      "name": "Send Ask Quantity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11008,
+        10656
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "a3981aa7-d580-4b08-93ae-0611efed245a",
+      "name": "Respond OK - Ask Qty",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -10784,
+        10656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "distributor_pricing",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            },
+            {
+              "keyName": "medicine_id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.context.medicine_id}}"
+            }
+          ]
+        }
+      },
+      "id": "f1e0e1e8-0e70-4b5a-a66d-750e2590d06e",
+      "name": "Get Distributor Price Override",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11232,
+        10848
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "FR-9/FR-10: distributor-specific price wins; otherwise falls back to the base_price captured in context."
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Determine Action').first().json.context;\nconst overrides = $input.all().map(i=>i.json).filter(o => o.price != null); // alwaysOutputData can return one empty placeholder item when there's no override row\nconst unitPrice = overrides.length ? overrides[0].price : ctx.base_price;\nconst qty = $('Determine Action').first().json.quantity; // set by Determine Action from either the quantity list or typed text\nreturn [{ json: {\n  draft_id: $('Get Current Draft (Item)').first()?.json?.id, // fresh lookup — draft was created in a prior execution, not this one\n  medicine_id: ctx.medicine_id,\n  medicine_name: ctx.medicine_name,\n  quantity: qty,\n  unit_price: unitPrice, // FR-13: store price actually charged\n  line_total: unitPrice * qty\n}}];\n"
+      },
+      "id": "a7f783c3-de57-4f65-941a-edc7e6f87d2e",
+      "name": "Build Draft Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11008,
+        10848
+      ],
+      "notes": "NOTE: draft_id lookup here assumes n8n keeps prior-node data in the execution's data pool across the multi-turn conversation. In production, store draft_id in the conversation context alongside medicine_id so it survives independently — see note at bottom of file."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "reviewing"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "1900e309-e4a6-4f17-be92-f700c0af34c9",
+      "name": "Update Step - Reviewing",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9888,
+        10848
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Added ' + $('Build Draft Item').first().json.quantity + ' x ' + $('Build Draft Item').first().json.medicine_name + ' (₹' + $('Build Draft Item').first().json.line_total + '). Add another item or confirm your order?' }, action: { buttons: [ { type: 'reply', reply: { id: 'add_another', title: '➕ Add Another' } }, { type: 'reply', reply: { id: 'confirm_order', title: '✅ Confirm Order' } }, { type: 'reply', reply: { id: 'main_menu', title: '🏠 Main Menu' } } ] } } } }}",
+        "options": {}
+      },
+      "id": "8b430849-e492-4324-aa88-ed91072d8e2a",
+      "name": "Send Item Added",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9664,
+        10848
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "FR-17/FR-19: distributor loops here until they explicitly confirm."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "ae25c88b-de87-4734-8619-3e9c8624617b",
+      "name": "Respond OK - Item Added",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -9440,
+        10848
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "draft_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Current Draft (Order)').first()?.json?.id}}"
+            }
+          ]
+        }
+      },
+      "id": "b87182b0-5be3-447f-912b-ae76556011ba",
+      "name": "Get Draft Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11232,
+        11136
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// FR-18: total from stored per-line prices — no discount at bot stage (FR-12), accountant applies it later\n// alwaysOutputData on Get Draft Items can return one empty placeholder item when the draft has zero lines — filter it out.\nconst items = $input.all().map(i=>i.json).filter(i => i.id);\nconst total = items.reduce((s,i)=> s + Number(i.line_total), 0);\nreturn [{ json: { items, total } }];\n"
+      },
+      "id": "c437d4d9-33ad-4ae6-9709-ed9efcfb68fa",
+      "name": "Compute Total",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11008,
+        11136
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "orders",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "distributor_id",
+              "fieldValue": "={{ $('Get Distributor').first().json.id }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "confirmed"
+            },
+            {
+              "fieldId": "total",
+              "fieldValue": "={{ $json.total }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "aacc010e-7518-45cd-80e8-d30831409191",
+      "name": "Create Order",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10784,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "FR-20: status=confirmed fires the existing DB trigger that queues the print job automatically."
+    },
+    {
+      "parameters": {
+        "tableId": "order_items",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "7294c6f3-32b3-49ab-9708-22d3e22a2907",
+      "name": "Create Order Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10336,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Copies each draft line (with its locked-in unit_price) onto the real order, tagged with the new order_id."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "bot_order_drafts",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Current Draft (Order)').first().json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "converted"
+            }
+          ]
+        }
+      },
+      "id": "f44584b2-f21c-42dc-89c8-275697b29de0",
+      "name": "Clear Draft",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9888,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "awaiting_billing"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "95c105f7-945c-4beb-aff2-fe3aec093d86",
+      "name": "Update Step - Awaiting Billing",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9664,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Bot 'pauses' here: it will only ever send the billing_wait_notice or respond to Main Menu until the accountant bills the order and dispatch/billing flips the state elsewhere in the system."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Order #' + $('Create Order').first().json.order_number + ' confirmed! Total: ₹' + $('Compute Total').first().json.total + '. It is on its way to the delivery counter. Our accountant will send your invoice once it is dispatched.' }, action: { buttons: [ { type: 'reply', reply: { id: 'main_menu', title: '🏠 Main Menu' } } ] } } } }}",
+        "options": {}
+      },
+      "id": "5bc35cdf-3a38-4e2e-a7f8-7c2e776fe415",
+      "name": "Send Order Confirmed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9440,
+        11136
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "FR-20/FR-30 lead-in: order handed off to fulfillment; billing happens later by the accountant, outside the bot."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "5019d631-0484-4051-ab96-5b6b058433b0",
+      "name": "Respond OK - Confirmed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -9216,
+        11136
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "human_active"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "be0860f9-24b5-47b1-818d-5aee8927df9e",
+      "name": "Update Status - Human Active",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        11328
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "FR-21: bot goes fully silent for this conversation until staff clicks 'Finish conversation' in the dashboard."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.example.com/staff-notify",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{'Distributor ' + $('Get Distributor').first().json.name + ' wants to talk to an executive.'}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1c644a2b-cb73-4239-ac12-f9caa70a549f",
+      "name": "Notify Executive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11232,
+        11328
+      ],
+      "notes": "Point this at your staff Slack/Teams/email webhook."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'text', text: { body: 'Connecting you with our executive — someone will reply here shortly.' } } }}",
+        "options": {}
+      },
+      "id": "aef8c52e-054b-414a-b120-b8607be7d2fc",
+      "name": "Send Connecting Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11008,
+        11328
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "f1477986-450b-4d4f-b2f5-e5076607d66d",
+      "name": "Respond OK - Executive",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -10784,
+        11328
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Your order is confirmed and with our accountant for billing — you will get the invoice here once it is ready.' }, action: { buttons: [ { type: 'reply', reply: { id: 'main_menu', title: '🏠 Main Menu' } } ] } } } }}",
+        "options": {}
+      },
+      "id": "d609c3cc-f4bc-4e82-98b1-7a523ca81104",
+      "name": "Send Billing Wait Notice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11456,
+        11520
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "Keeps the Main Menu button reachable even while the order flow is paused, per the request."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "55b2f838-9f65-4aef-a6f7-942c09620fef",
+      "name": "Respond OK - Billing Wait",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -11232,
+        11520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            }
+          ]
+        }
+      },
+      "id": "9baf315f-7467-46ca-bc83-9e253cb69b9f",
+      "name": "Find Conversation",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -13472,
+        11040
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "7faeacaf-d340-4bc8-a706-ed25036f2532",
+              "leftValue": "={{Object.keys($json).length > 0}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "eb168c5d-5021-4010-953e-6761d8c21c61",
+      "name": "Conversation Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -13024,
+        11040
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Conversation Exists?').first().json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "2e5f8c22-c56d-4b37-b956-fe869a093a9e",
+      "name": "Update Conversation",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -12800,
+        10944
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_conversations",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "distributor_id",
+              "fieldValue": "={{ $('Get Distributor').first().json.id }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "bot"
+            },
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "menu"
+            },
+            {
+              "fieldId": "context",
+              "fieldValue": "={{ {} }}"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "6679a43b-3624-4c6f-afd6-15894e3e93ed",
+      "name": "Create Conversation",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -12800,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge point: only one branch (Update or Create) actually ran this execution, forward it unchanged\nreturn $input.all();"
+      },
+      "id": "086554ac-96bf-43fc-853b-63f396746a97",
+      "name": "Get Or Create Conversation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12576,
+        11040
+      ],
+      "notes": "Row carries status ('bot'/'human_active'), bot_step, and a context jsonb column used as the bot's short-term memory. Implemented as Find -> Exists? -> Update/Create because the built-in Supabase node has no native Upsert operation."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_drafts",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversation_id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        }
+      },
+      "id": "74dafcee-14c0-4525-81fe-44a33d878d53",
+      "name": "Find Draft",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        10368
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "63233372-f71a-4fcd-9073-d75745133176",
+              "leftValue": "={{Object.keys($json).length > 0}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "26666ac9-6861-41cd-9b80-df4bd25b55cd",
+      "name": "Draft Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -11232,
+        10368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "bot_order_drafts",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "draft"
+            }
+          ]
+        }
+      },
+      "id": "2fcc5116-061c-4bb7-bfca-8b8288b6ae0c",
+      "name": "Update Draft",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11008,
+        10272
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "bot_order_drafts",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Determine Action').first().json.conversationId }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "draft"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "1d5f4e5a-39dc-4c49-b473-bcfb5fd1b2c9",
+      "name": "Create Draft",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11008,
+        10464
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge point: only one branch (Update or Create) actually ran this execution, forward it unchanged\nreturn $input.all();"
+      },
+      "id": "9073af2c-ebdc-4dc3-a6e8-dd012cc00ff7",
+      "name": "Get Or Create Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10784,
+        10368
+      ],
+      "notes": "One open draft per conversation; reused across 'add another item' loops. Implemented as Find -> Exists? -> Update/Create because the built-in Supabase node has no native Upsert operation."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "draft_id",
+              "condition": "eq",
+              "keyValue": "={{$json.draft_id}}"
+            },
+            {
+              "keyName": "medicine_id",
+              "condition": "eq",
+              "keyValue": "={{$json.medicine_id}}"
+            }
+          ]
+        }
+      },
+      "id": "0ab88810-0966-4231-843f-844ddb9dfe28",
+      "name": "Find Draft Item",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10784,
+        10848
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "447b1147-8ac4-4e24-aa1b-82a8437e55ad",
+              "leftValue": "={{Object.keys($json).length > 0}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "49780f63-0f94-44b2-8c87-c7c3fa7c3277",
+      "name": "Draft Item Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -10560,
+        10848
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "quantity",
+              "fieldValue": "={{ $json.quantity + $('Build Draft Item').first().json.quantity }}"
+            },
+            {
+              "fieldId": "unit_price",
+              "fieldValue": "={{ $('Build Draft Item').first().json.unit_price }}"
+            },
+            {
+              "fieldId": "line_total",
+              "fieldValue": "={{ ($json.quantity + $('Build Draft Item').first().json.quantity) * $('Build Draft Item').first().json.unit_price }}"
+            }
+          ]
+        }
+      },
+      "id": "995550bb-eb86-455c-9c64-2395221255f4",
+      "name": "Update Draft Item",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10336,
+        10752
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "bot_order_draft_items",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "draft_id",
+              "fieldValue": "={{ $('Build Draft Item').first().json.draft_id }}"
+            },
+            {
+              "fieldId": "medicine_id",
+              "fieldValue": "={{ $('Build Draft Item').first().json.medicine_id }}"
+            },
+            {
+              "fieldId": "medicine_name",
+              "fieldValue": "={{ $('Build Draft Item').first().json.medicine_name }}"
+            },
+            {
+              "fieldId": "quantity",
+              "fieldValue": "={{ $('Build Draft Item').first().json.quantity }}"
+            },
+            {
+              "fieldId": "unit_price",
+              "fieldValue": "={{ $('Build Draft Item').first().json.unit_price }}"
+            },
+            {
+              "fieldId": "line_total",
+              "fieldValue": "={{ $('Build Draft Item').first().json.line_total }}"
+            }
+          ]
+        }
+      },
+      "id": "51bf66cb-e36c-41b9-9738-38be178d07d3",
+      "name": "Create Draft Item",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10336,
+        10944
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge point: only one branch (Update or Create) actually ran this execution, forward it unchanged\nreturn $input.all();"
+      },
+      "id": "1df5bba8-a1e4-4842-95a1-6f9000d3abe1",
+      "name": "Upsert Draft Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10112,
+        10848
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Invalid verification request",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "084f1113-5bfd-460d-be82-b06ffeb9c177",
+      "name": "Respond - Invalid Verification",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -13920,
+        10944
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// FR: conversation lookup must return the latest ACTIVE conversation.\n// The Supabase node (v1) has no ORDER BY, so if more than one row ever\n// comes back for this distributor we keep only the most recently updated one.\nconst items = $input.all();\nif (items.length <= 1) return items;\nitems.sort((a, b) => new Date(b.json.updated_at) - new Date(a.json.updated_at));\nreturn [items[0]];\n"
+      },
+      "id": "10fb6911-923d-4462-87a1-118a13c57817",
+      "name": "Pick Latest Conversation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13248,
+        11040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Explode the draft's line items into individual rows tagged with the new order's id.\n// Create Order only returns a single row (the order itself), so we pull the actual\n// line items back from Compute Total and stamp each one with order_id here.\nconst orderId = $json.id;\nconst items = $('Compute Total').first().json.items;\nreturn items.map(it => ({ json: {\n  order_id: orderId,\n  medicine_id: it.medicine_id,\n  medicine_name: it.medicine_name,\n  quantity: it.quantity,\n  unit_price: it.unit_price,\n  line_total: it.line_total,\n}}));\n"
+      },
+      "id": "e3863172-d397-45a4-a193-27b355c41582",
+      "name": "Prepare Order Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10560,
+        11136
+      ],
+      "notes": "Fixes: Create Order Items previously received the single 'orders' row as input instead of one row per draft line."
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "draft_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Current Draft (Order)').first().json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "b42646bf-5e68-4f7f-9367-6eb178b53a75",
+      "name": "Delete Draft Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10112,
+        11136
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "conversation_id is UNIQUE on bot_order_drafts, so the same draft row is recycled for every order a distributor places. Its line items must be wiped after each order is placed or the next order would inherit stale items via the (draft_id, medicine_id) unique constraint."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_drafts",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversation_id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        }
+      },
+      "id": "75fb011b-bac6-4ad8-9ba6-88851b9d3ca2",
+      "name": "Get Current Draft (Item)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        10848
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Fresh per-execution lookup — the draft was created in a PRIOR webhook execution (when the catalog was shown), so $('Get Or Create Draft') is not available here. conversation_id is unique on bot_order_drafts, so this always resolves to the one current draft."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_drafts",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversation_id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        }
+      },
+      "id": "1bb0b050-3073-4f02-9408-cda9134192b2",
+      "name": "Get Current Draft (Order)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        11136
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Fresh per-execution lookup — the draft was created in a PRIOR webhook execution (when the catalog was shown), so $('Get Or Create Draft') is not available here. conversation_id is unique on bot_order_drafts, so this always resolves to the one current draft."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "orders",
+        "limit": 1,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            }
+          ]
+        }
+      },
+      "id": "7a0c05fb-3c3a-4564-a6b7-837c3a1e8935",
+      "name": "Check For Prior Orders",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11456,
+        9968
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Existence check only (limit 1) — decides whether to show the Reorder Last button. Real fetch of the order happens later, only if the button is tapped."
+    },
+    {
+      "parameters": {
+        "jsCode": "const dist = $('Get Distributor').first().json;\nconst hasPriorOrder = $input.all().some(i => i.json && i.json.id);\nconst name = dist.contact_person || dist.name;\nconst buttons = [];\nif (hasPriorOrder) {\n  buttons.push({ type: 'reply', reply: { id: 'reorder_last', title: '🔁 Reorder Last' } });\n}\nbuttons.push({ type: 'reply', reply: { id: 'place_order', title: '🛒 Place Order' } });\nbuttons.push({ type: 'reply', reply: { id: 'talk_executive', title: '💬 Talk to Executive' } });\n// WhatsApp reply-button messages are capped at 3 buttons\nconst body = {\n  messaging_product: 'whatsapp',\n  to: $('Parse Message').first().json.phone,\n  type: 'interactive',\n  interactive: {\n    type: 'button',\n    body: { text: 'Hi ' + name + '! Welcome to our ordering desk. What would you like to do?' },\n    action: { buttons: buttons.slice(0, 3) }\n  }\n};\nreturn [{ json: { body } }];\n"
+      },
+      "id": "1a4ffdb8-96b0-4a9b-8bcd-b28d8e2775c3",
+      "name": "Build Welcome Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11232,
+        9968
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const medName = $('Get Selected Medicine').first().json.name;\nconst presets = [1,2,3,5,10,20,50,100];\nconst rows = presets.map(n => ({ id: 'qty_' + n, title: n + ' units' }));\nrows.push({ id: 'main_menu', title: '🏠 Main Menu', description: 'Return to main menu' });\nconst body = {\n  messaging_product: 'whatsapp',\n  to: $('Parse Message').first().json.phone,\n  type: 'interactive',\n  interactive: {\n    type: 'list',\n    header: { type: 'text', text: medName.substring(0,24) },\n    body: { text: 'How many units of ' + medName + ' would you like?' },\n    footer: { text: 'Not listed? Just type any custom number' },\n    action: { button: 'Select Quantity', sections: [{ title: 'Common quantities', rows }] }\n  }\n};\nreturn [{ json: { body } }];\n"
+      },
+      "id": "d0d4e959-ff13-452c-9f06-ef8063e3f759",
+      "name": "Build Quantity Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11120,
+        10656
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'text', text: { body: \"Sorry, I didn't catch that quantity — please pick from the list above, or just type a number like 5.\" } } }}",
+        "options": {}
+      },
+      "id": "0138d069-c409-4130-96d5-f565c81f5fa7",
+      "name": "Send Invalid Quantity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -11456,
+        9776
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "Replaces the old silent fallback to the main menu — the distributor stays on the quantity step and just gets a nudge."
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "1397b119-531a-4ce5-b6e3-3e49b9fd37be",
+      "name": "Respond OK - Invalid Qty",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -11232,
+        9776
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "distributor_pricing",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            }
+          ]
+        }
+      },
+      "id": "cfd5ecac-f818-4307-9289-1b09c2801b84",
+      "name": "Get Distributor Pricing List",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10784,
+        10464
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "FR-9/FR-10: whole-catalog version of 'Get Distributor Price Override' — lets the catalog list show real prices instead of base_price."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{$('Determine Action').first().json.action}}",
+              "rightValue": "reorder_last",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "0caf22ef-19cb-427d-b08c-5aac8caf8563"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e31b58e8-bbab-42aa-9ac9-d4d29e60e700",
+      "name": "Is Reorder Flow?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -10560,
+        10368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "orders",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            }
+          ]
+        }
+      },
+      "id": "7c36e5fe-dda8-4eaf-8673-ae7039945116",
+      "name": "Get Last Order For Reorder",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10336,
+        10176
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The Supabase node (v1) has no ORDER BY, so pick the most recent order ourselves.\nconst items = $input.all().map(i => i.json).filter(o => o.id);\nif (!items.length) return [{ json: {} }];\nitems.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));\nreturn [{ json: items[0] }];\n"
+      },
+      "id": "124eb574-d0e4-4f27-b8d3-5bef43d6b036",
+      "name": "Pick Latest Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10112,
+        10176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "f4ac25ca-6357-44ce-a9e8-cba29fbd7624",
+              "leftValue": "={{Object.keys($json).length > 0}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6b853ee0-5a9a-4c70-861a-c88eaa08f42a",
+      "name": "Last Order Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -9888,
+        10176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "draft_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Or Create Draft').first().json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "5e7f2640-d81e-40fe-a71a-8795e7296a0c",
+      "name": "Clear Existing Draft Items (Reorder)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9664,
+        10080
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Wipes any stale draft lines before copying the last order in, so the (draft_id, medicine_id) unique constraint never conflicts."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "order_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Latest Order').first().json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "ec027c43-5ceb-4b93-9c11-44a274129bfc",
+      "name": "Get Last Order Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9440,
+        10080
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "medicines",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$json.medicine_id}}"
+            }
+          ]
+        }
+      },
+      "id": "d2edc1ef-a0a5-4f90-b307-a1eebc91745e",
+      "name": "Get Reorder Medicine",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9216,
+        10080
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Re-checks the medicine is still active and pulls its current base_price — an old order can reference a discontinued or repriced item."
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "distributor_pricing",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "distributor_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Distributor').first().json.id}}"
+            },
+            {
+              "keyName": "medicine_id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Last Order Items').item.json.medicine_id}}"
+            }
+          ]
+        }
+      },
+      "id": "9a03979c-9327-41ad-83b5-fbfeba43f492",
+      "name": "Get Reorder Price Override",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -8992,
+        10080
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const orderItem = $('Get Last Order Items').item.json;\nconst medicine = $('Get Reorder Medicine').item.json;\nif (!medicine || !medicine.id || medicine.is_active === false) {\n  return null; // discontinued since the last order — skip it rather than fail the whole reorder\n}\nconst override = $('Get Reorder Price Override').item.json;\nconst unitPrice = (override && override.price != null) ? override.price : medicine.base_price; // always re-price at today's rate, never trust the old order's price\nconst qty = orderItem.quantity;\nreturn { json: {\n  draft_id: $('Get Or Create Draft').first().json.id,\n  medicine_id: medicine.id,\n  medicine_name: medicine.name,\n  quantity: qty,\n  unit_price: unitPrice,\n  line_total: unitPrice * qty\n}};\n"
+      },
+      "id": "94b28b61-d623-4dc5-a500-4acc308a3b29",
+      "name": "Build Reorder Draft Item",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -8768,
+        10080
+      ],
+      "notes": "Runs once per line item. Items for discontinued medicines are silently dropped (return null) rather than breaking the whole reorder."
+    },
+    {
+      "parameters": {
+        "tableId": "bot_order_draft_items",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "df2d63db-ec9f-4a26-b16f-ba452a7960a9",
+      "name": "Insert Reorder Draft Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -8544,
+        10080
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Determine Action').first().json.conversationId}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "bot_step",
+              "fieldValue": "reviewing"
+            },
+            {
+              "fieldId": "updated_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "128c07ca-3f75-47f6-b6b6-78d8ab0a016d",
+      "name": "Update Step - Reviewing (Reorder)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -8320,
+        10080
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "bot_order_draft_items",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "draft_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get Or Create Draft').first().json.id }}"
+            }
+          ]
+        }
+      },
+      "id": "c30dc955-a9d8-448b-9117-3af86405b223",
+      "name": "Get Reorder Draft Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -8096,
+        10080
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json).filter(i => i.id);\nconst total = items.reduce((s, i) => s + Number(i.line_total), 0);\nconst lines = items.map(i => `• ${i.quantity} x ${i.medicine_name} — ₹${i.line_total}`).join('\\n');\nconst text = items.length\n  ? `Here's your last order, refreshed with current pricing:\\n\\n${lines}\\n\\nTotal: ₹${total}\\n\\nAdd more items or confirm?`\n  : `None of the items from your last order are available right now. Let's build a fresh order instead.`;\nreturn [{ json: { text, total, itemCount: items.length } }];\n"
+      },
+      "id": "9769ea40-aa57-4b78-8646-3d4944814d8b",
+      "name": "Build Reorder Cart Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7872,
+        10080
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: $json.text }, action: { buttons: [ { type: 'reply', reply: { id: 'add_another', title: '➕ Add More' } }, { type: 'reply', reply: { id: 'confirm_order', title: '✅ Confirm Order' } }, { type: 'reply', reply: { id: 'main_menu', title: '🏠 Main Menu' } } ] } } } }}",
+        "options": {}
+      },
+      "id": "8b4e68e1-6ebb-453e-8966-2a3d2ed28b92",
+      "name": "Send Reorder Cart Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -7648,
+        10080
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "5decd85c-1e5d-4846-8a44-0d4d68b56f48",
+      "name": "Respond OK - Reorder Cart",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -7424,
+        10080
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify($('Build Welcome Message').first().json.body) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "a1dd7910-a451-4b42-a28c-2ba22cef6646",
+      "name": "Log Outgoing - Welcome Buttons",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11120,
+        10240
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify($('Build Catalog List Body').first().json.body) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "8e750b32-8e21-4d94-a649-c8eec2aa2cda",
+      "name": "Log Outgoing - Catalog List",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9776,
+        10528
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify($('Build Quantity Prompt').first().json.body) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "20f63a08-81dc-499c-9df9-5455c20b530d",
+      "name": "Log Outgoing - Ask Quantity",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10896,
+        10816
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Added ' + $('Build Draft Item').first().json.quantity + ' x ' + $('Build Draft Item').first().json.medicine_name + ' (20b9' + $('Build Draft Item').first().json.line_total + '). Add another item or confirm your order?' }, action: { buttons: [ { type: 'reply', reply: { id: 'add_another', title: '2795 Add Another' } }, { type: 'reply', reply: { id: 'confirm_order', title: '2705 Confirm Order' } }, { type: 'reply', reply: { id: 'main_menu', title: '0001F3E0 Main Menu' } } ] } } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "58cc031e-ef8a-4a10-9af1-fdcb0f7b263e",
+      "name": "Log Outgoing - Item Added",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9552,
+        11008
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Order #' + $('Create Order').first().json.order_number + ' confirmed! Total: 20b9' + $('Compute Total').first().json.total + '. It is on its way to the delivery counter. Our accountant will send your invoice once it is dispatched.' }, action: { buttons: [ { type: 'reply', reply: { id: 'main_menu', title: '0001F3E0 Main Menu' } } ] } } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "e022b7b8-49b0-416d-87f5-0b450f5900d2",
+      "name": "Log Outgoing - Order Confirmed",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -9328,
+        11296
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'text', text: { body: 'Connecting you with our executive 2014 someone will reply here shortly.' } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "28cacda6-6a9a-487e-b77a-92e4a3b0b146",
+      "name": "Log Outgoing - Connecting Message",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -10896,
+        11488
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: 'Your order is confirmed and with our accountant for billing 2014 you will get the invoice here once it is ready.' }, action: { buttons: [ { type: 'reply', reply: { id: 'main_menu', title: '0001F3E0 Main Menu' } } ] } } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "9b7b0264-c45e-4774-a098-c799ecd73906",
+      "name": "Log Outgoing - Billing Wait Notice",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11344,
+        11680
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'text', text: { body: \"Sorry, I didn't catch that quantity 2014 please pick from the list above, or just type a number like 5.\" } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "ee37cbf8-08f5-43b2-974b-a83499ffce3b",
+      "name": "Log Outgoing - Invalid Quantity",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -11344,
+        9936
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "tableId": "whatsapp_messages",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "conversation_id",
+              "fieldValue": "={{ $('Get Or Create Conversation').first().json.id }}"
+            },
+            {
+              "fieldId": "direction",
+              "fieldValue": "outbound"
+            },
+            {
+              "fieldId": "body",
+              "fieldValue": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Parse Message').first().json.phone, type: 'interactive', interactive: { type: 'button', body: { text: $('Build Reorder Cart Summary').first().json.text }, action: { buttons: [ { type: 'reply', reply: { id: 'add_another', title: '2795 Add More' } }, { type: 'reply', reply: { id: 'confirm_order', title: '2705 Confirm Order' } }, { type: 'reply', reply: { id: 'main_menu', title: '0001F3E0 Main Menu' } } ] } } }) }}"
+            },
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{ $json.messages && $json.messages[0] && $json.messages[0].id }}"
+            },
+            {
+              "fieldId": "created_at",
+              "fieldValue": "={{ $now }}"
+            }
+          ]
+        }
+      },
+      "id": "92199eba-1fcf-4e1a-91ba-aafdf8611180",
+      "name": "Log Outgoing - Reorder Cart Summary",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -7536,
+        10240
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Logs the outbound WhatsApp payload actually sent, plus Meta's returned wa_message_id."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-outbound",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger-id",
+      "name": "Webhook (Outbound)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -14368,
+        12000
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $json.body || $json;\nconst record = payload.record || payload;\nreturn [{ json: { record } }];"
+      },
+      "id": "normalize-payload-id",
+      "name": "Normalize Payload (Outbound)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -14144,
+        12000
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "dir-check",
+              "leftValue": "={{$json.record.direction}}",
+              "rightValue": "outbound",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-outbound-id",
+      "name": "Is Outbound? (Outbound)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -13920,
+        12000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "whatsapp_conversations",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Normalize Payload (Outbound)').first().json.record.conversation_id}}"
+            }
+          ]
+        }
+      },
+      "id": "get-conversation-id",
+      "name": "Get Conversation (Outbound)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -13696,
+        11900
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "distributors",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Get Conversation (Outbound)').first().json.distributor_id}}"
+            }
+          ]
+        }
+      },
+      "id": "get-distributor-id",
+      "name": "Get Distributor (Outbound)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -13472,
+        11900
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const record = $('Normalize Payload (Outbound)').first().json.record;\nconst phone = $('Get Distributor (Outbound)').first().json.whatsapp_number;\n\nlet body;\nif (record.attachment_url) {\n  const isImage = record.attachment_type && record.attachment_type.startsWith('image/');\n  if (isImage) {\n    body = {\n      messaging_product: \"whatsapp\",\n      to: phone,\n      type: \"image\",\n      image: {\n        link: record.attachment_url\n      }\n    };\n  } else {\n    body = {\n      messaging_product: \"whatsapp\",\n      to: phone,\n      type: \"document\",\n      document: {\n        link: record.attachment_url,\n        filename: record.attachment_name || \"Attachment\"\n      }\n    };\n  }\n} else {\n  body = {\n    messaging_product: \"whatsapp\",\n    to: phone,\n    type: \"text\",\n    text: {\n      body: record.body\n    }\n  };\n}\n\nreturn [{ json: { body } }];"
+      },
+      "id": "build-meta-body-id",
+      "name": "Build Meta Message Body (Outbound)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13248,
+        11900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/1196113333583996/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Build Meta Message Body (Outbound)').first().json.body }}",
+        "options": {}
+      },
+      "id": "send-message-id",
+      "name": "Send WhatsApp Message (Outbound)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -13024,
+        11900
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "9gHqhrCAa3zPP1Xa",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "whatsapp_messages",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{$('Normalize Payload (Outbound)').first().json.record.id}}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "wa_message_id",
+              "fieldValue": "={{$json.messages[0].id}}"
+            }
+          ]
+        }
+      },
+      "id": "update-message-id",
+      "name": "Update Message ID (Outbound)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -12800,
+        11900
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "mFlAxppW4g4WByHK",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OUTBOUND_PROCESSED",
+        "options": {}
+      },
+      "id": "respond-ok-id",
+      "name": "Respond OK (Outbound)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -12576,
+        11900
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "IGNORE_INBOUND",
+        "options": {}
+      },
+      "id": "respond-ignore-id",
+      "name": "Respond Ignore (Outbound)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -13696,
+        12100
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Verification Request?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Verification Request?": {
+      "main": [
+        [
+          {
+            "node": "Respond Verification Challenge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond - Invalid Verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Message": {
+      "main": [
+        [
+          {
+            "node": "Get Distributor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Distributor": {
+      "main": [
+        [
+          {
+            "node": "Distributor Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Distributor Active?": {
+      "main": [
+        [
+          {
+            "node": "Find Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Not Registered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Not Registered": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Unregistered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Or Create Conversation": {
+      "main": [
+        [
+          {
+            "node": "Log Incoming Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Incoming Message": {
+      "main": [
+        [
+          {
+            "node": "Is Human Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Human Active?": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Human Active",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Determine Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determine Action": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "Update Step - Menu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Selected Medicine",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Current Draft (Item)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Current Draft (Order)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Status - Human Active",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Billing Wait Notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Invalid Quantity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Step - Menu": {
+      "main": [
+        [
+          {
+            "node": "Check For Prior Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Buttons": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Welcome Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Or Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Is Reorder Flow?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Medicines": {
+      "main": [
+        [
+          {
+            "node": "Build Catalog List Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Catalog List Body": {
+      "main": [
+        [
+          {
+            "node": "Update Step - Awaiting Medicine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Step - Awaiting Medicine": {
+      "main": [
+        [
+          {
+            "node": "Send Catalog List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Catalog List": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Catalog List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Selected Medicine": {
+      "main": [
+        [
+          {
+            "node": "Update Context - Selected Medicine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Context - Selected Medicine": {
+      "main": [
+        [
+          {
+            "node": "Build Quantity Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Ask Quantity": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Ask Quantity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Distributor Price Override": {
+      "main": [
+        [
+          {
+            "node": "Build Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Find Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Update Step - Reviewing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Step - Reviewing": {
+      "main": [
+        [
+          {
+            "node": "Send Item Added",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Item Added": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Item Added",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Draft Items": {
+      "main": [
+        [
+          {
+            "node": "Compute Total",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Total": {
+      "main": [
+        [
+          {
+            "node": "Create Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Order": {
+      "main": [
+        [
+          {
+            "node": "Prepare Order Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Order Items": {
+      "main": [
+        [
+          {
+            "node": "Delete Draft Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Draft": {
+      "main": [
+        [
+          {
+            "node": "Update Step - Awaiting Billing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Step - Awaiting Billing": {
+      "main": [
+        [
+          {
+            "node": "Send Order Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Order Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Order Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status - Human Active": {
+      "main": [
+        [
+          {
+            "node": "Notify Executive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Executive": {
+      "main": [
+        [
+          {
+            "node": "Send Connecting Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Connecting Message": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Connecting Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Billing Wait Notice": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Billing Wait Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Conversation": {
+      "main": [
+        [
+          {
+            "node": "Pick Latest Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Conversation": {
+      "main": [
+        [
+          {
+            "node": "Get Or Create Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Conversation": {
+      "main": [
+        [
+          {
+            "node": "Get Or Create Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Draft": {
+      "main": [
+        [
+          {
+            "node": "Draft Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Draft": {
+      "main": [
+        [
+          {
+            "node": "Get Or Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Get Or Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Draft Item Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Item Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Upsert Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Upsert Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Latest Conversation": {
+      "main": [
+        [
+          {
+            "node": "Conversation Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Order Items": {
+      "main": [
+        [
+          {
+            "node": "Create Order Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Draft Items": {
+      "main": [
+        [
+          {
+            "node": "Clear Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Current Draft (Item)": {
+      "main": [
+        [
+          {
+            "node": "Get Distributor Price Override",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Current Draft (Order)": {
+      "main": [
+        [
+          {
+            "node": "Get Draft Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check For Prior Orders": {
+      "main": [
+        [
+          {
+            "node": "Build Welcome Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Welcome Message": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Buttons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Quantity Prompt": {
+      "main": [
+        [
+          {
+            "node": "Send Ask Quantity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Invalid Quantity": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Invalid Quantity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Reorder Flow?": {
+      "main": [
+        [
+          {
+            "node": "Get Last Order For Reorder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Distributor Pricing List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Distributor Pricing List": {
+      "main": [
+        [
+          {
+            "node": "Get Medicines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Order For Reorder": {
+      "main": [
+        [
+          {
+            "node": "Pick Latest Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Latest Order": {
+      "main": [
+        [
+          {
+            "node": "Last Order Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last Order Exists?": {
+      "main": [
+        [
+          {
+            "node": "Clear Existing Draft Items (Reorder)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Distributor Pricing List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Existing Draft Items (Reorder)": {
+      "main": [
+        [
+          {
+            "node": "Get Last Order Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Order Items": {
+      "main": [
+        [
+          {
+            "node": "Get Reorder Medicine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Reorder Medicine": {
+      "main": [
+        [
+          {
+            "node": "Get Reorder Price Override",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Reorder Price Override": {
+      "main": [
+        [
+          {
+            "node": "Build Reorder Draft Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reorder Draft Item": {
+      "main": [
+        [
+          {
+            "node": "Insert Reorder Draft Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Reorder Draft Items": {
+      "main": [
+        [
+          {
+            "node": "Update Step - Reviewing (Reorder)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Step - Reviewing (Reorder)": {
+      "main": [
+        [
+          {
+            "node": "Get Reorder Draft Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Reorder Draft Items": {
+      "main": [
+        [
+          {
+            "node": "Build Reorder Cart Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reorder Cart Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Reorder Cart Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reorder Cart Summary": {
+      "main": [
+        [
+          {
+            "node": "Log Outgoing - Reorder Cart Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Welcome Buttons": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Menu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Catalog List": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Ask Quantity": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Ask Qty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Item Added": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Item Added",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Order Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Connecting Message": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Executive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Billing Wait Notice": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Billing Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Invalid Quantity": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Invalid Qty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Outgoing - Reorder Cart Summary": {
+      "main": [
+        [
+          {
+            "node": "Respond OK - Reorder Cart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Payload (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Payload (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Is Outbound? (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Outbound? (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Ignore (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Conversation (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Get Distributor (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Distributor (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Build Meta Message Body (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Meta Message Body (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Message (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Message (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Update Message ID (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Message ID (Outbound)": {
+      "main": [
+        [
+          {
+            "node": "Respond OK (Outbound)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8bf6726e-7a75-447f-93fa-82f13c6b2377",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5fba0646b6e1afe6660b061b3c2c4017130653954ffd552bfbc0590e8682b67e"
+  },
+  "nodeGroups": [],
+  "id": "OC8XkqzfOQHiVAJk",
+  "tags": []
+}

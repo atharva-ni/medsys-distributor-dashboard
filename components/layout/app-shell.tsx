@@ -33,7 +33,7 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-svh bg-muted/30">
+    <div className="flex h-svh overflow-hidden bg-muted/30">
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar md:flex md:flex-col">
         <Brand />
@@ -70,7 +70,7 @@ export function AppShell({
             <UserMenu name={staff.name} role={staff.role} />
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

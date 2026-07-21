@@ -107,6 +107,9 @@ export type WhatsappMessage = {
   direction: MessageDirection;
   body: string | null;
   wa_message_id: string | null;
+  button_id: string | null;
+  list_id: string | null;
+  list_title: string | null;
   created_at: string;
 };
 
@@ -273,6 +276,9 @@ export interface Database {
           direction: MessageDirection;
           body?: string | null;
           wa_message_id?: string | null;
+          button_id?: string | null;
+          list_id?: string | null;
+          list_title?: string | null;
           created_at?: string;
         }
       >;

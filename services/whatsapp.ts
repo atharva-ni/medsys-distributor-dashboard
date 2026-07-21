@@ -7,6 +7,12 @@ export interface ConversationMessage {
   id: string;
   direction: MessageDirection;
   body: string | null;
+  button_id?: string | null;
+  list_id?: string | null;
+  list_title?: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
+  attachment_type?: string | null;
   created_at: string;
 }
 
@@ -35,7 +41,7 @@ export async function getConversations(): Promise<ConversationWithMessages[]> {
       supabase.from("distributors").select("id, name, whatsapp_number"),
       supabase
         .from("whatsapp_messages")
-        .select("id, conversation_id, direction, body, created_at")
+        .select("id, conversation_id, direction, body, created_at, button_id, list_id, list_title, attachment_url, attachment_name, attachment_type")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -52,6 +58,12 @@ export async function getConversations(): Promise<ConversationWithMessages[]> {
       id: message.id,
       direction: message.direction,
       body: message.body,
+      button_id: message.button_id,
+      list_id: message.list_id,
+      list_title: message.list_title,
+      attachment_url: message.attachment_url,
+      attachment_name: message.attachment_name,
+      attachment_type: message.attachment_type,
       created_at: message.created_at,
     });
     messagesByConversation.set(message.conversation_id, list);
