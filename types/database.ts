@@ -90,6 +90,8 @@ export type DistributorDiscount = {
   distributor_id: string;
   discount_type: DiscountType;
   discount_value: number;
+  value?: number;
+  notes?: string | null;
 };
 
 export type WhatsappConversation = {
@@ -110,6 +112,9 @@ export type WhatsappMessage = {
   button_id: string | null;
   list_id: string | null;
   list_title: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
+  attachment_type?: string | null;
   created_at: string;
 };
 
@@ -135,7 +140,9 @@ export type Order = {
   order_number: string;
   distributor_id: string;
   status: OrderStatus;
+  subtotal?: number;
   total: number;
+  dispatched_at?: string | null;
   created_at: string;
 };
 
@@ -153,8 +160,10 @@ export type Invoice = {
   id: string;
   order_id: string;
   invoice_number: string;
-  discount_amount: number;
-  total_after_discount: number;
+  discount_amount?: number;
+  discount_applied?: number;
+  total_after_discount?: number;
+  final_total?: number;
   pdf_url: string | null;
   sent_at: string | null;
   created_at: string;
@@ -255,6 +264,8 @@ export interface Database {
           distributor_id: string;
           discount_type: DiscountType;
           discount_value?: number;
+          value?: number;
+          notes?: string | null;
         }
       >;
       whatsapp_conversations: Table<
@@ -279,6 +290,9 @@ export interface Database {
           button_id?: string | null;
           list_id?: string | null;
           list_title?: string | null;
+          attachment_url?: string | null;
+          attachment_name?: string | null;
+          attachment_type?: string | null;
           created_at?: string;
         }
       >;
@@ -310,7 +324,9 @@ export interface Database {
           order_number?: string;
           distributor_id: string;
           status?: OrderStatus;
+          subtotal?: number;
           total?: number;
+          dispatched_at?: string | null;
           created_at?: string;
         }
       >;
@@ -333,7 +349,9 @@ export interface Database {
           order_id: string;
           invoice_number?: string;
           discount_amount?: number;
-          total_after_discount: number;
+          discount_applied?: number;
+          total_after_discount?: number;
+          final_total?: number;
           pdf_url?: string | null;
           sent_at?: string | null;
           created_at?: string;

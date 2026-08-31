@@ -7,7 +7,6 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
@@ -64,17 +63,17 @@ function parseMessageContent(m: ConversationMessage) {
         text = interactive.body?.text || "";
         
         if (interactive.type === "button") {
-          const buttons = interactive.action?.buttons || [];
+          const buttons = (interactive.action?.buttons || []) as Array<{ reply?: { title?: string; id?: string } }>;
           interactiveDetails = {
             type: "button",
             text: text,
-            options: buttons.map((b: any) => b.reply?.title || b.reply?.id || ""),
+            options: buttons.map((b) => b.reply?.title || b.reply?.id || ""),
           };
         } else if (interactive.type === "list") {
-          const sections = interactive.action?.sections || [];
+          const sections = (interactive.action?.sections || []) as Array<{ rows?: Array<{ title: string; description?: string }> }>;
           const options: string[] = [];
-          sections.forEach((s: any) => {
-            s.rows?.forEach((r: any) => {
+          sections.forEach((s) => {
+            s.rows?.forEach((r) => {
               options.push(r.title + (r.description ? ` (${r.description})` : ""));
             });
           });
@@ -88,7 +87,7 @@ function parseMessageContent(m: ConversationMessage) {
         text = parsed.text.body;
       }
 
-    } catch (e) {
+    } catch {
       // Not valid JSON, keep as is
     }
   }
@@ -168,10 +167,11 @@ export function WhatsappClient({
           table: "whatsapp_messages",
         },
         (payload) => {
-          const newMessage = payload.new as any;
+          const row = payload.new as Record<string, unknown>;
+          const newMessage = row as unknown as ConversationMessage;
           setConversations((prev) =>
             prev.map((c) => {
-              if (c.id === newMessage.conversation_id) {
+              if (c.id === row.conversation_id) {
                 const hasReal = c.messages.some((m) => m.id === newMessage.id);
                 if (hasReal) return c;
 
@@ -305,7 +305,7 @@ export function WhatsappClient({
       const supabase = createClient();
 
       // 1. Upload to Supabase storage bucket
-      const { data, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from("whatsapp_attachments")
         .upload(filePath, file);
 
